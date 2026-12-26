@@ -1,10 +1,10 @@
 # Figure Eight 2026
 
-A 3D racing game for the Mac: the 2026 season with 25 circuits and 22 drivers. Play a championship, a single race, a time trial, or race friends online with a room code.
+A 3D racing game for the Mac: the 2026 season with 25 circuits and 22 drivers. Play a championship, a single race, a time trial, or race friends online with a room code. The weather comes from real climate data and changes during the race, and your race engineer talks to you on the radio and asks for your decisions.
 
 ## [Download for Mac](https://github.com/kei246la/figure-eight/releases/latest/download/Figure-Eight.dmg)
 
-About 12 MB. Needs macOS 13 or newer. Works on Apple and Intel Macs.
+About 37 MB. Needs macOS 13 or newer. Works on Apple and Intel Macs.
 
 ## Install
 
@@ -15,7 +15,7 @@ About 12 MB. Needs macOS 13 or newer. Works on Apple and Intel Macs.
 
 ## Race friends
 
-Choose **Online race**. One player opens a room and sends the 5-character code; the others type it in. If your Mac asks about the local network, click Allow. Players connect to each other directly, so everyone in a room can see the others' internet addresses in principle. Only race people you know.
+Choose **Online race**. One player opens a room and sends the 5-character code; the others type it in. If your Mac asks about the local network, click Allow. Players connect to each other directly, so everyone in a room can see the others' internet addresses in principle. Only race people you know. Everyone in a room needs the same version of the game.
 
 ## New versions
 
