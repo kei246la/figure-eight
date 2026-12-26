@@ -4,7 +4,7 @@ A 3D racing game for the Mac: the 2026 season with 25 circuits and 22 drivers. P
 
 ## [Download for Mac](https://github.com/kei246la/figure-eight/releases/latest/download/Figure-Eight.dmg)
 
-About 37 MB. Needs macOS 13 or newer. Works on Apple and Intel Macs.
+About 36 MB. Needs macOS 13 or newer. Works on Apple and Intel Macs.
 
 ## Install
 
