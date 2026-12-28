@@ -94,7 +94,7 @@ namespace FigureEight {
 
     public Game() {
       News = new Updates(Program.Local, this); Text = "Figure Eight"; BackColor = Color.FromArgb(13, 14, 15); AutoScaleMode = AutoScaleMode.None; KeyPreview = true;
-      try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
+      try { Icon = new Icon(typeof(Game).Assembly.GetManifestResourceStream("icon"), 256, 256); } catch (Exception) { }
       var a = Screen.PrimaryScreen.WorkingArea; float k; using (var g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f; MinimumSize = new Size(Math.Min((int)(880 * k), a.Width), Math.Min((int)(580 * k), a.Height));
       StartPosition = FormStartPosition.Manual; var w = (int)Math.Min(1456 * k, a.Width * .92); var h = (int)Math.Min(940 * k, a.Height * .94); Bounds = new Rectangle(a.X + (a.Width - w) / 2, a.Y + (a.Height - h) / 2, w, h); if (a.Height < 860 * k || a.Width < 1400 * k) WindowState = FormWindowState.Maximized; // a small screen: use all of it
       try { // where the window was last time
@@ -104,6 +104,7 @@ namespace FigureEight {
       normal = Bounds; Files.BackUp();
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.Dark(Handle); }
+    protected override void OnShown(EventArgs e) { base.OnShown(e); var i = Icon; Icon = null; Icon = i; } // a window that opens at full size otherwise keeps a plain icon in the taskbar
     protected override async void OnLoad(EventArgs e) { base.OnLoad(e); if (wantFull) Full(true); News.Choose(); await Begin(); }
 
     async Task Begin() {

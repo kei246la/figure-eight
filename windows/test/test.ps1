@@ -26,7 +26,7 @@ Check 'the game starts' ($r -match '"win":true' -and $r -match "`"v`":`"$Version
 $r = Ask $a "await prep('Tester', 3); await wait(1500); UI.go('saves'); await wait(1500); return UI.name + ' ' + (document.body.innerText.includes('this PC') && document.body.innerText.includes('Show in folder'))"; Check 'the save screen speaks Windows' ($r -eq 'saves true') $r; Shot $a '2-saves'
 $r = Ask $a "UI.go('home'); await wait(1500); return UI.name"; Shot $a '3-home'; Desk '3-home-desktop'
 $r = Ask $a "const b = [innerWidth, innerHeight]; Disk.tell({ do: 'full' }); await wait(4000); const c = [innerWidth, innerHeight, screen.width, screen.height, devicePixelRatio]; return JSON.stringify([b, c])"; Say $r; Desk '4-full-desktop'
-$r2 = Ask $a "Disk.tell({ do: 'full' }); await till(() => innerWidth === $(($r | ConvertFrom-Json)[0][0]), 12000); return JSON.stringify([innerWidth, innerHeight])"; $q = $r | ConvertFrom-Json; Check 'full screen and back' ($q[1][1] -gt $q[0][1] -and $r2 -eq "[$($q[0][0]),$($q[0][1])]") $r2
+$r2 = Ask $a "Disk.tell({ do: 'full' }); await till(() => innerHeight === $(($r | ConvertFrom-Json)[0][1]), 15000); return JSON.stringify([innerWidth, innerHeight])"; $q = $r | ConvertFrom-Json; Check 'full screen and back' ($q[1][1] -gt $q[0][1] -and $r2 -eq "[$($q[0][0]),$($q[0][1])]") $r2
 $r = Ask $a "fe.G.set('circuit', 'jpn'); fe.G.set('quali', 'one'); fe.G.set('laps', 3); fe.G.begin('one'); const ok = await till(() => UI.name === 'board', 90000); return ok + ' ' + UI.name + ' ' + JSON.stringify(errs)" 120; Check 'qualifying opens' ($r -eq 'true board []') $r; Shot $a '5-qualifying'
 $r = Ask $a "UI.now.on.end(); await till(() => UI.name === 'grid', 30000); await wait(1200); return UI.name" 60; Shot $a '6-grid'; Check 'the grid' ($r -eq 'grid') $r
 $r = Ask $a "const b = [...UI.el.querySelectorAll('.acts button')].pop().getBoundingClientRect(); return JSON.stringify([innerWidth, innerHeight, Math.round(b.bottom), devicePixelRatio])"; $q = $r | ConvertFrom-Json; Check 'the start button is on the screen' ($q[2] -gt 100 -and $q[2] -lt $q[1]) $r
@@ -40,9 +40,10 @@ $r = Ask $a "fe.test = .95; fe.G.resumeRace(); await till(() => fe.state.race &&
 }
 if ($Part -eq 'friends') {
 # two players on two copies of the app, straight from one to the other
-$a = Start-Game 'a'; $b = Start-Game 'b'; $r = Ask $b "await prep('Friend', 7); return UI.name"; $r = Ask $a "await prep('Tester', 3); Object.assign(fe.G.cfg, { circuit: 'mon', laps: 3, order: 'quali', eq: 'same', nai: true }); UI.go('online'); await wait(400); UI.now.on.open(); await till(() => UI.name === 'lobby' || OL.note, 40000); return UI.name === 'lobby' ? Net.code : 'not open: ' + OL.note" 60
+# (they do not draw meanwhile: two copies at once are too much for a computer without a graphics card)
+$a = Start-Game 'a'; $r = Ask $a "await prep('Tester', 3); fe.hold = true; return UI.name" 110; $b = Start-Game 'b'; $r = Ask $b "await prep('Friend', 7); fe.hold = true; return UI.name" 110; $r = Ask $a "Object.assign(fe.G.cfg, { circuit: 'mon', laps: 3, order: 'quali', eq: 'same', nai: true }); UI.go('online'); await wait(400); UI.now.on.open(); await till(() => UI.name === 'lobby' || OL.note, 40000); return UI.name === 'lobby' ? Net.code : 'not open: ' + OL.note" 80
 if ($r -match '^[A-Z0-9]{5}$') {
-  $c = $r; $r = Ask $b "UI.go('online'); await wait(400); UI.now.type('code', '$c', { value: '$c' }); UI.now.on.join(); await till(() => UI.name === 'lobby' || OL.note, 40000); await wait(1500); return JSON.stringify([UI.name, OL.note, OL.lob && OL.lob.seats.length, Math.round(Net.rtt)])" 60
+  $c = $r; $r = Ask $b "UI.go('online'); await wait(400); UI.now.type('code', '$c', { value: '$c' }); UI.now.on.join(); await till(() => UI.name === 'lobby' || OL.note, 40000); await wait(1500); return JSON.stringify([UI.name, OL.note, OL.lob && OL.lob.seats.length, Math.round(Net.rtt)])" 80
   Check 'a friend joins the online room' ($r -match '^\["lobby","",2') $r; Shot $b '9-room'
 } else { Check 'the online room opens' $false $r }
 [void](Close-Game $b); [void](Close-Game $a)
