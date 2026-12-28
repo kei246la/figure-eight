@@ -181,10 +181,10 @@ namespace FigureEight {
 
     // The whole screen, without a frame
     void Full(bool on) {
-      if (on == full) return; full = on;
+      if (on == full) return; full = on; SuspendLayout();
       if (on) { state = WindowState; if (state == FormWindowState.Normal) normal = Bounds; else normal = RestoreBounds; WindowState = FormWindowState.Normal; FormBorderStyle = FormBorderStyle.None; Bounds = Screen.FromRectangle(normal).Bounds; }
       else { FormBorderStyle = FormBorderStyle.Sizable; Bounds = normal; WindowState = state == FormWindowState.Maximized ? state : FormWindowState.Normal; Native.Dark(Handle); }
-      Say("window.fullChanged && window.fullChanged(" + (on ? "true" : "false") + ")"); if (View != null) View.Focus();
+      ResumeLayout(true); Say("window.fullChanged && window.fullChanged(" + (on ? "true" : "false") + ")"); if (View != null) View.Focus();
     }
     protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (View != null) View.Focus(); }
 

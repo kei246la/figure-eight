@@ -19,7 +19,7 @@ namespace FigureEight {
     public const string Page = "https://github.com/kei246la/figure-eight/releases/latest"; const int Shell = 1;
     static readonly byte[] key = Convert.FromBase64String("TLmGC586oSM/hFe3LosPQ1m2t1xP1CWaCwA0lYIhOto=");
     sealed class Item { public string version = "", notes = "", sha256 = ""; public int shell; public long size; }
-    readonly string home; readonly Game game; Item news; bool busy; System.Windows.Forms.Timer watch;
+    readonly string home; readonly Game game; Item news; Task<string> looking; System.Windows.Forms.Timer watch;
     public string State = "none", Playing = Program.Edition, Folder = Program.Inside;
     static readonly HttpClient web = Client();
     static HttpClient Client() { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; var c = new HttpClient { Timeout = TimeSpan.FromMinutes(15) }; c.DefaultRequestHeaders.UserAgent.ParseAdd("Figure-Eight"); return c; }
@@ -63,13 +63,14 @@ namespace FigureEight {
       } catch (Exception) { return null; }
     }
     // Answers "new", "page" (needs a new app), "none", "offline" or "bad".
-    public async Task<string> Look() {
-      if (busy) return "busy"; if (State == "new") return "new"; busy = true;
+    public Task<string> Look() { if (looking == null || looking.IsCompleted) looking = LookNow(); return looking; } // asked twice at once: both get the same answer
+    async Task<string> LookNow() {
+      if (State == "new") return "new";
       try {
         var d = await Get(null); if (d == null) return State = "none"; var n = d.Length < 100000 ? await Task.Run(() => Read(d)) : null; if (n == null) return State = "bad";
         if (!Newer(n.version, Playing)) return State = "none"; news = n; if (n.shell > Shell || Tries(n.version) >= 2) return State = "page"; if (Have(n.version)) return State = "new";
         var z = await Get(n.version); if (z == null) return State = "offline"; return State = await Task.Run(() => Unpack(z, n)) ? "new" : "bad";
-      } catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException || e is IOException) { return State = "offline"; } finally { busy = false; }
+      } catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException || e is IOException) { return State = "offline"; }
     }
     bool Unpack(byte[] z, Item n) {
       using (var h = SHA256.Create()) if (z.LongLength != n.size || BitConverter.ToString(h.ComputeHash(z)).Replace("-", "").ToLowerInvariant() != n.sha256) return false;
