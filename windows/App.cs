@@ -75,6 +75,8 @@ namespace FigureEight {
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr w);
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr w, int a, ref int v, int size);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr w);
+    public static uint Dpi(IntPtr w) { var d = GetDpiForWindow(w); return d == 0 ? 96 : d; }
     public static void Wake(string title) { var w = FindWindow(null, title); if (w == IntPtr.Zero) return; if (IsIconic(w)) ShowWindow(w, 9); SetForegroundWindow(w); }
     public static void Awake(bool on) { SetThreadExecutionState(on ? 0x80000003 : 0x80000000); } // the screen stays on during a race; in the menus and while paused the PC may rest as usual
     public static void Dark(IntPtr w) { try { int v = 1; if (DwmSetWindowAttribute(w, 20, ref v, 4) != 0) DwmSetWindowAttribute(w, 19, ref v, 4); } catch (DllNotFoundException) { } }
@@ -93,11 +95,11 @@ namespace FigureEight {
     public Game() {
       News = new Updates(Program.Local, this); Text = "Figure Eight"; BackColor = Color.FromArgb(13, 14, 15); AutoScaleMode = AutoScaleMode.None; KeyPreview = true;
       try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
-      var a = Screen.PrimaryScreen.WorkingArea; float k; using (var g = CreateGraphics()) k = g.DpiX / 96f; MinimumSize = new Size(Math.Min((int)(880 * k), a.Width), Math.Min((int)(580 * k), a.Height));
-      StartPosition = FormStartPosition.Manual; var w = (int)Math.Min(1456 * k, a.Width * .92); var h = (int)Math.Min(940 * k, a.Height * .94); Bounds = new Rectangle(a.X + (a.Width - w) / 2, a.Y + (a.Height - h) / 2, w, h);
+      var a = Screen.PrimaryScreen.WorkingArea; float k; using (var g = Graphics.FromHwnd(IntPtr.Zero)) k = g.DpiX / 96f; MinimumSize = new Size(Math.Min((int)(880 * k), a.Width), Math.Min((int)(580 * k), a.Height));
+      StartPosition = FormStartPosition.Manual; var w = (int)Math.Min(1456 * k, a.Width * .92); var h = (int)Math.Min(940 * k, a.Height * .94); Bounds = new Rectangle(a.X + (a.Width - w) / 2, a.Y + (a.Height - h) / 2, w, h); if (a.Height < 860 * k || a.Width < 1400 * k) WindowState = FormWindowState.Maximized; // a small screen: use all of it
       try { // where the window was last time
         var o = json.DeserializeObject(File.ReadAllText(note)) as Dictionary<string, object>; var r = new Rectangle((int)o["x"], (int)o["y"], (int)o["w"], (int)o["h"]);
-        if (Screen.AllScreens.Any(s => { var i = Rectangle.Intersect(s.WorkingArea, r); return i.Width > 200 && i.Height > 150; })) Bounds = r; if ((bool)o["max"]) WindowState = FormWindowState.Maximized; wantFull = (bool)o["full"];
+        if (Screen.AllScreens.Any(s => { var i = Rectangle.Intersect(s.WorkingArea, r); return i.Width > 200 && i.Height > 150; })) { WindowState = FormWindowState.Normal; Bounds = r; if ((bool)o["max"]) WindowState = FormWindowState.Maximized; } wantFull = (bool)o["full"];
       } catch (Exception) { }
       normal = Bounds; Files.BackUp();
     }
@@ -119,7 +121,7 @@ namespace FigureEight {
       c.WebMessageReceived += Heard; c.PermissionRequested += (o, e) => { var k = e.PermissionKind.ToString(); e.State = k == "Autoplay" || k.StartsWith("Local") ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny; }; // sound, and friends on the same Wi-Fi; never the camera, the microphone or the place c.DownloadStarting += (o, e) => { e.Cancel = true; };
       c.NavigationStarting += (o, e) => { Uri u; if (Uri.TryCreate(e.Uri, UriKind.Absolute, out u) && u.Host == host) return; e.Cancel = true; if (e.IsUserInitiated) Web(e.Uri); };
       c.NewWindowRequested += (o, e) => { e.Handled = true; if (e.IsUserInitiated) Web(e.Uri); };
-      c.NavigationCompleted += (o, e) => { if (full) Say("window.fullChanged && window.fullChanged(true)"); View.Focus(); };
+      View.SizeChanged += (o, e) => Fit(); c.ContentLoading += (o, e) => Fit(); c.NavigationCompleted += (o, e) => { Fit(); if (full) Say("window.fullChanged && window.fullChanged(true)"); View.Focus(); };
       c.ProcessFailed += (o, e) => { if (leaving) return; var gone = e.ProcessFailedKind; if (gone != CoreWebView2ProcessFailedKind.BrowserProcessExited && gone != CoreWebView2ProcessFailedKind.RenderProcessExited) return; if ((DateTime.Now - fell).TotalMinutes > 5) falls = 0; fell = DateTime.Now; if (++falls > 3) { bye = true; Close(); return; } Files.Wait(); BeginInvoke((Action)(async () => { if (gone == CoreWebView2ProcessFailedKind.BrowserProcessExited) { env = null; await Begin(); } else await Open(); })); };
       await Open();
 #if TESTING
@@ -179,6 +181,11 @@ namespace FigureEight {
       if (bye || IsDisposed) return; if (View.CoreWebView2 != null && u.Host == host) View.CoreWebView2.PostWebMessageAsJson(json.Serialize(new Dictionary<string, object> { { "re", id }, { "val", val }, { "err", err } })); if (then != null) then();
     }
 
+    // The game's screens are drawn for a window about 760 to 1100 points high. In a lower one, as on many laptops, everything gets a little smaller, and on a big monitor larger, so that all of it fits and can be read.
+    void Fit() {
+      if (View == null || View.CoreWebView2 == null || View.Width < 50 || View.Height < 50) return; var k = Native.Dpi(Handle) / 96.0; double w = View.Width / k, h = View.Height / k, z = Math.Min(h / 760, w / 1120); z = z < 1 ? Math.Max(.6, z) : Math.Max(1, Math.Min(h / 1100, w / 1500));
+      if (Math.Abs(View.ZoomFactor - z) > .004) View.ZoomFactor = z;
+    }
     // The whole screen, without a frame
     void Full(bool on) {
       if (on == full) return; full = on; SuspendLayout();
