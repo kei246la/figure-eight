@@ -1,0 +1,40 @@
+# Builds and tries the Windows app on GitHub's own Windows computer. Started by hand (or by mac/release.sh) for a release that is still a draft.
+name: Windows app
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version, such as 1.4', required: true }
+      attach: { description: 'Put the installer into the release', type: boolean, default: false }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env: { V: '${{ inputs.version }}', GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', DOTNET_CLI_TELEMETRY_OPTOUT: 1, DOTNET_NOLOGO: 1 }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - name: The game's files
+        run: |
+          if ($env:V -notmatch '^\d{1,4}(\.\d{1,4}){1,2}$') { throw 'version' }
+          gh release download "v$env:V" --dir feed --pattern game.zip --pattern latest.json; if ($LASTEXITCODE) { exit 1 }
+          Expand-Archive feed/game.zip game; if (-not (Test-Path game/index.html)) { throw 'no game' }
+      - name: Build
+        run: |
+          dotnet build "windows/Figure Eight.csproj" -c Release -p:Version=$env:V -o app; if ($LASTEXITCODE) { exit 1 }
+          Remove-Item windows/obj -Recurse -Force
+          dotnet build "windows/Figure Eight.csproj" -c Release -p:Version=$env:V -p:Testing=true -o testapp; if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$HOME/.nuget/packages/microsoft.web.webview2/*/LICENSE.txt" 'app/WebView2 licence.txt'
+          foreach ($a in 'app', 'testapp') { Remove-Item "$a/*.xml", "$a/*.pdb", "$a/*Wpf*" -ErrorAction SilentlyContinue; Copy-Item game "$a/game" -Recurse }
+          Get-ChildItem app -Recurse -File | Where-Object FullName -notmatch '\\game\\' | ForEach-Object { "$($_.Length) $($_.FullName)" }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$env:V" "/DApp=$PWD\app" "/O$PWD\out" windows/setup.iss; if ($LASTEXITCODE) { exit 1 }
+          Get-FileHash out/Figure-Eight-Setup.exe
+      - name: Try it
+        run: ./windows/test/test.ps1 -TestApp "$PWD\testapp" -Setup "$PWD\out\Figure-Eight-Setup.exe" -Feed "$PWD\feed" -Version $env:V -Out "$PWD\pictures"
+      - name: Pictures of the test
+        if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: pictures, path: pictures, retention-days: 3, if-no-files-found: ignore }
+      - name: Put it into the release
+        if: inputs.attach
+        run: gh release upload "v$env:V" out/Figure-Eight-Setup.exe --clobber
