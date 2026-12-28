@@ -29,12 +29,29 @@ jobs:
           Get-ChildItem app -Recurse -File | Where-Object FullName -notmatch '\\game\\' | ForEach-Object { "$($_.Length) $($_.FullName)" }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$env:V" "/DApp=$PWD\app" "/O$PWD\out" windows/setup.iss; if ($LASTEXITCODE) { exit 1 }
           Get-FileHash out/Figure-Eight-Setup.exe
-      - name: Try it
-        run: ./windows/test/test.ps1 -TestApp "$PWD\testapp" -Setup "$PWD\out\Figure-Eight-Setup.exe" -Feed "$PWD\feed" -Version $env:V -Out "$PWD\pictures"
-      - name: Pictures of the test
-        if: always()
+      - uses: actions/upload-artifact@v7
+        with: { name: apps, path: "testapp\nout\nfeed", retention-days: 1, compression-level: 1 }
+  try:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions: { contents: read }
+    strategy: { fail-fast: false, matrix: { part: [play, friends, update, install] } }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apps }
+      - run: ./windows/test/test.ps1 -Part "${{ matrix.part }}" -TestApp "$PWD\testapp" -Setup "$PWD\out\Figure-Eight-Setup.exe" -Feed "$PWD\feed" -Version "${{ inputs.version }}" -Out "$PWD\pictures"
+      - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: pictures, path: pictures, retention-days: 3, if-no-files-found: ignore }
-      - name: Put it into the release
-        if: inputs.attach
-        run: gh release upload "v$env:V" out/Figure-Eight-Setup.exe --clobber
+        with: { name: 'pictures-${{ matrix.part }}', path: pictures, retention-days: 3, if-no-files-found: ignore }
+  attach:
+    needs: try
+    if: inputs.attach
+    runs-on: ubuntu-latest
+    env: { V: '${{ inputs.version }}', GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: apps }
+      - run: gh release upload "v$V" out/Figure-Eight-Setup.exe --clobber

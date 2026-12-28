@@ -1,5 +1,5 @@
 # Tries the finished app the way a player would, on GitHub's Windows computer. Pictures and answers go to $Out.
-param([string]$TestApp, [string]$Setup, [string]$Feed, [string]$Version, [string]$Out)
+param([string]$Part, [string]$TestApp, [string]$Setup, [string]$Feed, [string]$Version, [string]$Out)
 $ErrorActionPreference = 'Stop'; $here = $PSScriptRoot; $fail = @(); New-Item -ItemType Directory -Force $Out | Out-Null
 $lib = Get-Content "$here\lib.js" -Raw
 function Say($t) { Write-Host $t; Add-Content "$Out\answers.txt" $t }
@@ -18,12 +18,8 @@ function Desk($name) { Add-Type -AssemblyName System.Windows.Forms, System.Drawi
 function Close-Game($g) { Ask $g 'close' 10 -Raw | Out-Null; $done = $g.p.WaitForExit(15000); if (-not $done) { Stop-Process -Id $g.p.Id -Force }; return $done }
 
 Say "Windows: $((Get-CimInstance Win32_OperatingSystem).Caption) $([Environment]::OSVersion.Version)"
-# 1. the maker's signature
-Copy-Item "$Feed\latest.json" "$env:RUNNER_TEMP\a.json"; $bad = (Get-Content "$Feed\latest.json" -Raw) -replace '"body":"eyJ', '"body":"eyK'; [IO.File]::WriteAllText("$env:RUNNER_TEMP\b.json", $bad)
-foreach ($x in 'a', 'b') { Start-Process "$TestApp\Figure Eight.exe" "--selftest $env:RUNNER_TEMP\$x.json" -Wait }
-Check 'the real update letter is accepted' ((Get-Content "$env:RUNNER_TEMP\a.json.out") -eq $Version) (Get-Content "$env:RUNNER_TEMP\a.json.out"); Check 'a changed one is refused' ((Get-Content "$env:RUNNER_TEMP\b.json.out") -eq 'bad')
-
-# 2. menus, a race, saves
+if ($Part -eq 'play') {
+# the menus, a race, saves
 $a = Start-Game 'a'
 $r = Ask $a "await till(() => UI.name); const c = document.createElement('canvas').getContext('webgl2'), x = c && c.getExtension('WEBGL_debug_renderer_info'); return JSON.stringify({ ui: UI.name, app: Disk.app, win: Disk.win, v: Disk.version, gl: c ? c.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : 7937) : 'none', size: [innerWidth, innerHeight, devicePixelRatio], fonts: document.fonts.size, errs, ua: navigator.userAgent })"; Say $r
 Check 'the game starts' ($r -match '"win":true' -and $r -match "`"v`":`"$Version`"" -and $r -match '"errs":\[\]'); Shot $a '1-title'
@@ -39,15 +35,24 @@ $ok = Close-Game $a; $f = Get-ChildItem "$($a.dir)\saves\*.json" | ForEach-Objec
 $a = Start-Game 'a'; $r = Ask $a "await till(() => UI.name); if (UI.now.any) UI.now.any(); await wait(800); const q = Save.data.race; return JSON.stringify([fe.cfg.name, !!q, q && q.c, errs])"; Say $r; Check 'the stopped race is still there after a restart' ($r -match '"Tester",true')
 $r = Ask $a "fe.test = .95; fe.G.resumeRace(); await till(() => fe.state.race && fe.state.player, 60000); await wait(2500); return JSON.stringify([UI.name, fe.state.player.s | 0, errs])" 90; Say $r; Check 'and goes on' ($r -match '"pause"' -and $r -match '\[\]\]$'); Shot $a '8-resumed'
 
-# 3. two players on two copies of the app, straight from one to the other
-$b = Start-Game 'b'; $r = Ask $b "await prep('Friend', 7); return UI.name"; $r = Ask $a "fe.G.menu(); await till(() => UI.name === 'home'); Object.assign(fe.G.cfg, { circuit: 'mon', laps: 3, order: 'quali', eq: 'same', nai: true }); UI.go('online'); await wait(400); UI.now.on.open(); await till(() => UI.name === 'lobby' || OL.note, 40000); return UI.name === 'lobby' ? Net.code : 'not open: ' + OL.note" 60
+[void](Close-Game $a)
+}
+if ($Part -eq 'friends') {
+# two players on two copies of the app, straight from one to the other
+$a = Start-Game 'a'; $b = Start-Game 'b'; $r = Ask $b "await prep('Friend', 7); return UI.name"; $r = Ask $a "await prep('Tester', 3); Object.assign(fe.G.cfg, { circuit: 'mon', laps: 3, order: 'quali', eq: 'same', nai: true }); UI.go('online'); await wait(400); UI.now.on.open(); await till(() => UI.name === 'lobby' || OL.note, 40000); return UI.name === 'lobby' ? Net.code : 'not open: ' + OL.note" 60
 if ($r -match '^[A-Z0-9]{5}$') {
   $c = $r; $r = Ask $b "UI.go('online'); await wait(400); UI.now.type('code', '$c', { value: '$c' }); UI.now.on.join(); await till(() => UI.name === 'lobby' || OL.note, 40000); await wait(1500); return JSON.stringify([UI.name, OL.note, OL.lob && OL.lob.seats.length, Math.round(Net.rtt)])" 60
   Check 'a friend joins the online room' ($r -match '^\["lobby","",2') $r; Shot $b '9-room'
 } else { Check 'the online room opens' $false $r }
-[void](Close-Game $b)
-
-# 4. an update, with a key made just for this test
+[void](Close-Game $b); [void](Close-Game $a)
+}
+if ($Part -eq 'update') {
+# the maker's signature
+Copy-Item "$Feed\latest.json" "$env:RUNNER_TEMP\a.json"; $bad = (Get-Content "$Feed\latest.json" -Raw) -replace '"body":"eyJ', '"body":"eyK'; [IO.File]::WriteAllText("$env:RUNNER_TEMP\b.json", $bad)
+foreach ($x in 'a', 'b') { Start-Process "$TestApp\Figure Eight.exe" "--selftest $env:RUNNER_TEMP\$x.json" -Wait }
+Check 'the real update letter is accepted' ((Get-Content "$env:RUNNER_TEMP\a.json.out") -eq $Version) (Get-Content "$env:RUNNER_TEMP\a.json.out"); Check 'a changed one is refused' ((Get-Content "$env:RUNNER_TEMP\b.json.out") -eq 'bad')
+# an update, with a key made just for this test
+$a = Start-Game 'a'; $r = Ask $a "await prep('Tester', 3); await wait(800); return UI.name"
 $t = "$env:RUNNER_TEMP\feed"; New-Item -ItemType Directory -Force $t | Out-Null; Copy-Item "$Feed\game.zip" "$t\game.zip"; $ssl = 'C:\Program Files\Git\usr\bin\openssl.exe'; & $ssl genpkey -algorithm ed25519 -out "$t\k.pem"; & $ssl pkey -in "$t\k.pem" -pubout -outform DER -out "$t\k.der"
 $body = @{ version = '9.9'; notes = 'Only a test.'; shell = 1; size = (Get-Item "$t\game.zip").Length; sha256 = (Get-FileHash "$t\game.zip" -Algorithm SHA256).Hash.ToLower() } | ConvertTo-Json -Compress; [IO.File]::WriteAllText("$t\body", $body); & $ssl pkeyutl -sign -rawin -inkey "$t\k.pem" -in "$t\body" -out "$t\sig"
 @{ body = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$t\body")); sig = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$t\sig")) } | ConvertTo-Json -Compress | Set-Content "$t\latest.json" -Encoding ascii
@@ -57,9 +62,9 @@ $r = Ask $a "await till(() => UI.name); const n = await Disk.tell({ do: 'look' }
 Ask $a "setTimeout(() => Disk.tell({ do: 'use' }), 300); return 1" 20 | Out-Null; Start-Sleep 6; $r = Ask $a "await till(() => UI.name); if (UI.now.any) UI.now.any(); await wait(1500); return Disk.version + ' ' + fe.cfg.name + ' ' + location.host + ' ' + JSON.stringify(errs)" 60; Check 'the new version runs with the same saves' ($r -match '^9\.9 Tester game-9-9' -and $r -match '\[\]$') $r
 [void](Close-Game $a); $a = Start-Game 'a'; $r = Ask $a "await till(() => UI.name); return Disk.version"; Check 'and at the next start' ($r -eq '9.9') $r; [void](Close-Game $a)
 Set-Content "$($a.dir)\saves\Local\Game\9.9.tries" '2' -NoNewline; $a = Start-Game 'a'; $r = Ask $a "await till(() => UI.name); return Disk.version"; Check 'a version that did not start is left alone' ($r -eq $Version) $r; [void](Close-Game $a)
-
-# 5. the real installer and the real app
-Remove-Item env:FIGURE_EIGHT_TEST, env:FIGURE_EIGHT_FOLDER, env:FIGURE_EIGHT_ARGS
+}
+if ($Part -eq 'install') {
+# the real installer and the real app
 $p = Start-Process $Setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktop' -Wait -PassThru; $exe = "$env:LOCALAPPDATA\Programs\Figure Eight\Figure Eight.exe"
 Check 'the installer works' ($p.ExitCode -eq 0 -and (Test-Path $exe) -and (Test-Path "$([Environment]::GetFolderPath('Programs'))\Figure Eight.lnk") -and (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Figure Eight.lnk")) (Get-Item $exe).VersionInfo.ProductVersion
 $g = Start-Process $exe -PassThru; Start-Sleep 14; Desk '10-installed'; Check 'the installed app runs' (-not $g.HasExited) "$([math]::Round((Get-Process -Id $g.Id).WorkingSet64 / 1MB)) MB"
@@ -67,4 +72,5 @@ $second = Start-Process $exe -PassThru; Check 'a second start only shows the fir
 [void]$g.CloseMainWindow(); Check 'it closes by itself' ($g.WaitForExit(12000)); $s = Get-ChildItem "$env:APPDATA\Figure Eight\*.json" -ErrorAction SilentlyContinue | ForEach-Object Name; Say "saves: $($s -join ', ')"
 $u = Start-Process "$env:LOCALAPPDATA\Programs\Figure Eight\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru; Start-Sleep 4
 Check 'removing it keeps the saves' ($u.ExitCode -eq 0 -and -not (Test-Path $exe) -and -not (Test-Path "$env:LOCALAPPDATA\Figure Eight") -and (Test-Path "$env:APPDATA\Figure Eight"))
+}
 if ($fail.Count) { Say "$($fail.Count) wrong"; exit 1 } else { Say 'all good' }
